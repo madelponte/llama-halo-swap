@@ -127,6 +127,9 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 			if alias == modelName {
 				return Config{}, fmt.Errorf("model %s alias must not equal its own model ID", modelName)
 			}
+			if _, found := config.Models[alias]; found {
+				return Config{}, fmt.Errorf("model %s alias %q conflicts with an existing model ID", modelName, alias)
+			}
 			if _, found := config.aliases[alias]; found {
 				return Config{}, fmt.Errorf("duplicate alias %s found in model: %s", alias, modelName)
 			}
@@ -172,6 +175,9 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 			return Config{}, fmt.Errorf("model %s: %w", modelId, err)
 		}
 		if err := validateModelCapacity(modelConfig); err != nil {
+			return Config{}, fmt.Errorf("model %s: %w", modelId, err)
+		}
+		if err := modelConfig.Timeouts.Validate(); err != nil {
 			return Config{}, fmt.Errorf("model %s: %w", modelId, err)
 		}
 
@@ -258,6 +264,16 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 					return Config{}, fmt.Errorf("duplicate model member %s found in group: %s", member, groupID)
 				}
 				prevSet[member] = true
+
+				// groups are keyed by model ID; an alias member would leave its
+				// model in the default group without an error, and any other
+				// unknown member would stop the group router at startup
+				if _, isModel := config.Models[member]; !isModel {
+					if realName, isAlias := config.RealModelName(member); isAlias {
+						return Config{}, fmt.Errorf("model member %s in group %s is an alias of %s, use the model ID", member, groupID, realName)
+					}
+					return Config{}, fmt.Errorf("model member %s in group %s is not a defined model", member, groupID)
+				}
 
 				if existingGroup, exists := memberUsage[member]; exists {
 					return Config{}, fmt.Errorf("model member %s is used in multiple groups: %s and %s", member, existingGroup, groupID)
