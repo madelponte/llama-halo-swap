@@ -16,7 +16,7 @@
 #   SD_REF=master ./build-image.sh --cuda                # Pin stable-diffusion.cpp to a branch
 #   AUDIO_REF=main ./build-image.sh --cuda               # Pin audio.cpp to a branch
 #   LS_VERSION=170 ./build-image.sh --cuda               # Override llama-swap version
-#   IK_LLAMA_REF=main ./build-image.sh --cuda            # Pin ik_llama.cpp to main branch
+#   IK_LLAMA_REF=main ./build-image.sh --cuda            # Pin ik_llama.cpp when enabled
 #
 # The build is one Dockerfile per piece:
 #
@@ -35,7 +35,7 @@
 # already keyed on both, so the two variants get their own base and artifacts
 # images without any Dockerfile or install script knowing about the split.
 #
-# Split modes (CI). Compiling every project in one job put five concurrent CUDA
+# Split modes (CI). Compiling every project in one job put four concurrent CUDA
 # builds on four cores, which no longer fits in a GitHub Actions job:
 #
 #   ./build-image.sh --cuda --resolve         # print resolved hashes as key=value
@@ -98,8 +98,10 @@ ARTIFACT_REPO="${ARTIFACT_REPO:-ghcr.io/mostlygeek/llama-swap-build}"
 # to the base and artifacts images.
 CCACHE_REPO="${CCACHE_REPO:-ghcr.io/mostlygeek/llama-swap-ccache}"
 
-# Upstream projects compiled into the image.
+# Every upstream project the build knows how to compile. ik-llama is temporarily
+# disabled because its CUDA compile exceeds the CI time limit (issue #1514).
 ALL_PROJECTS=(whisper sd audio llama ik-llama)
+DISABLED_PROJECTS=(ik-llama)
 
 # Minutes a --stage compile may run before it is stopped. Empty means no limit.
 # CI sets it below the job's own timeout: a compile stopped here still
@@ -136,15 +138,15 @@ for arg in "$@"; do
             echo "  --vulkan    Build Vulkan image (AMD GPUs and compatible hardware)"
             echo "  --no-cache  Force rebuild without using Docker cache"
             echo "  --platform=PLATFORM  linux/amd64 or linux/arm64 (default: this host)"
-            echo "  --consumer  Compile ik_llama.cpp for consumer GPUs only on --cuda13 amd64"
-            echo "              (75-virtual;86-real;89-real;120-real), so it fits the CI time limit"
+            echo "  --consumer  When ik-llama is enabled, compile it for consumer GPUs only"
+            echo "              on --cuda13 amd64 (75-virtual;86-real;89-real;120-real)"
             echo "  --help, -h  Show this help message"
             echo ""
             echo "Split build (CI only):"
             echo "  --resolve        Print resolved commit hashes as key=value and exit"
             echo "  --stage=base     Build and push the builder base image"
             echo "  --stage=PROJECT  Build and push one project's artifacts image"
-            echo "                   (${ALL_PROJECTS[*]})"
+            echo "                   (known: ${ALL_PROJECTS[*]}; disabled: ${DISABLED_PROJECTS[*]})"
             echo "  --assemble       Assemble one platform's image from published artifacts"
             echo "  --manifest       Join the per-platform images into one multi-arch tag"
             echo "  --platforms=LIST Platforms --manifest joins (default: just --platform)"
@@ -161,8 +163,8 @@ for arg in "$@"; do
             echo "  WHISPER_REF          Pin whisper.cpp to a commit, tag, or branch"
             echo "  SD_REF               Pin stable-diffusion.cpp to a commit, tag, or branch"
             echo "  AUDIO_REF            Pin audio.cpp to a commit, tag, or branch"
-            echo "  IK_LLAMA_REF         Pin ik_llama.cpp to a commit, tag, or branch"
-            echo "  INCLUDE_IK_LLAMA     Include ik_llama.cpp in the image (default: true)"
+            echo "  IK_LLAMA_REF         Pin ik_llama.cpp to a commit, tag, or branch (when enabled)"
+            echo "  INCLUDE_IK_LLAMA     Include ik_llama.cpp when it is enabled upstream (default: true)"
             echo "  LS_VERSION           Override llama-swap version (e.g., '170' or 'latest')"
             echo "  WHISPER_FFMPEG       Enable whisper.cpp FFmpeg support (default: yes)"
             echo "  CMAKE_CUDA_ARCHITECTURES  CUDA compute capabilities to compile natively"
@@ -368,15 +370,27 @@ get_latest_hash() {
     git ls-remote "${1}" HEAD 2>/dev/null | head -1 | cut -f1
 }
 
-# Projects built for this backend. Optional projects stay in ALL_PROJECTS so
-# explicit --stage validation and upstream defaults remain intact.
+project_enabled() {
+    local project="$1" disabled
+    # Fork: lets the Strix Halo build leave out ik_llama.cpp even after
+    # upstream re-enables it.
+    if [[ "${project}" == "ik-llama" && "${INCLUDE_IK_LLAMA}" != "true" ]]; then
+        return 1
+    fi
+    for disabled in "${DISABLED_PROJECTS[@]}"; do
+        [[ "${project}" == "${disabled}" ]] && return 1
+    done
+    return 0
+}
+
+# Projects built for this backend. Keep disabled projects in ALL_PROJECTS so
+# their recipes remain available and re-enabling one only changes the list above.
 backend_projects() {
     local project
     for project in "${ALL_PROJECTS[@]}"; do
-        if [[ "${project}" == "ik-llama" && "${INCLUDE_IK_LLAMA}" != "true" ]]; then
-            continue
+        if project_enabled "${project}"; then
+            echo "${project}"
         fi
-        echo "${project}"
     done
 }
 
@@ -588,7 +602,10 @@ else
     log "audio.cpp: latest HEAD: ${AUDIO_HASH}"
 fi
 
-if [[ -n "${IK_LLAMA_REF:-}" ]]; then
+if ! project_enabled ik-llama; then
+    IK_LLAMA_HASH=""
+    log "ik_llama.cpp: disabled, skipped"
+elif [[ -n "${IK_LLAMA_REF:-}" ]]; then
     IK_LLAMA_HASH=$(resolve_ref "${IK_LLAMA_REPO}" "${IK_LLAMA_REF}") || exit 1
     log "ik_llama.cpp: ${IK_LLAMA_REF} -> ${IK_LLAMA_HASH}"
 else
@@ -708,11 +725,6 @@ build_project() {
 }
 
 build_runtime() {
-    local ik_llama_version="${IK_LLAMA_HASH}"
-    if [[ "${INCLUDE_IK_LLAMA}" != "true" ]]; then
-        ik_llama_version="not included"
-    fi
-
     local args=(
         --build-arg "BACKEND=${BACKEND}"
         --build-arg "BUILDER_BASE=${BASE_TAG}"
@@ -722,7 +734,7 @@ build_runtime() {
         --build-arg "WHISPER_COMMIT_HASH=${WHISPER_HASH}"
         --build-arg "SD_COMMIT_HASH=${SD_HASH}"
         --build-arg "AUDIO_COMMIT_HASH=${AUDIO_HASH}"
-        --build-arg "IK_LLAMA_COMMIT_HASH=${ik_llama_version}"
+        --build-arg "IK_LLAMA_COMMIT_HASH=${IK_LLAMA_HASH}"
         --build-arg "CUDA_VERSION=${CUDA_VERSION}"
         --build-arg "CMAKE_CUDA_ARCHITECTURES=${CMAKE_CUDA_ARCHITECTURES}"
         --build-arg "IK_CUDA_ARCHITECTURES=${IK_CUDA_ARCHITECTURES}"
@@ -867,7 +879,7 @@ echo "=========================================="
 echo ""
 
 EXPECTED_BINARIES=(llama-server llama-cli llama-bench whisper-server whisper-cli sd-server sd-cli audiocpp_server audiocpp_cli llama-swap vllm-wrapper)
-if [[ "${INCLUDE_IK_LLAMA}" == "true" ]]; then
+if project_enabled ik-llama; then
     EXPECTED_BINARIES+=(ik-llama-server)
 fi
 
@@ -889,7 +901,10 @@ if [[ ${#MISSING_BINARIES[@]} -gt 0 ]]; then
     exit 1
 fi
 
-VERIFIED_LIST="${EXPECTED_BINARIES[*]}"
+VERIFIED_LIST="llama-server, llama-cli, llama-bench, whisper-server, whisper-cli, sd-server, sd-cli, audiocpp_server, audiocpp_cli, llama-swap, vllm-wrapper"
+if project_enabled ik-llama; then
+    VERIFIED_LIST="${VERIFIED_LIST}, ik-llama-server"
+fi
 echo "All expected binaries verified: ${VERIFIED_LIST}"
 
 # audio.cpp must be a deployment build: the model_specs catalog is compiled into
@@ -1012,15 +1027,11 @@ echo "  llama.cpp:            ${LLAMA_HASH}"
 echo "  whisper.cpp:          ${WHISPER_HASH}"
 echo "  stable-diffusion.cpp: ${SD_HASH}"
 echo "  audio.cpp:            ${AUDIO_HASH}"
-if [[ "${INCLUDE_IK_LLAMA}" == "true" ]]; then
-    echo "  ik_llama.cpp:         ${IK_LLAMA_HASH}"
-else
-    echo "  ik_llama.cpp:         not included"
-fi
+echo "  ik_llama.cpp:         ${IK_LLAMA_HASH:-not built}"
 if [[ "$BACKEND" == "cuda" ]]; then
     echo "  CUDA version:         ${CUDA_VERSION}"
     echo "  CUDA architectures:   ${CMAKE_CUDA_ARCHITECTURES}"
-    if [[ -n "${IK_CUDA_ARCHITECTURES}" ]]; then
+    if [[ -n "${IK_LLAMA_HASH}" && -n "${IK_CUDA_ARCHITECTURES}" ]]; then
         echo "  ik_llama.cpp CUDA:    ${IK_CUDA_ARCHITECTURES}"
     fi
 fi

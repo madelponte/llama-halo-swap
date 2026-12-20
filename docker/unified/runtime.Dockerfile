@@ -211,14 +211,16 @@ RUN echo "llama.cpp repository: ${LLAMA_REPOSITORY}" > /versions.txt && \
     echo "llama.cpp: ${LLAMA_COMMIT_HASH}" >> /versions.txt && \
     echo "whisper.cpp: ${WHISPER_COMMIT_HASH}" >> /versions.txt && \
     echo "stable-diffusion.cpp: ${SD_COMMIT_HASH}" >> /versions.txt && \
-    echo "ik_llama.cpp: ${IK_LLAMA_COMMIT_HASH}" >> /versions.txt && \
+    if [ -n "${IK_LLAMA_COMMIT_HASH}" ]; then \
+      echo "ik_llama.cpp: ${IK_LLAMA_COMMIT_HASH}" >> /versions.txt; \
+    fi && \
     echo "audio.cpp: ${AUDIO_COMMIT_HASH}" >> /versions.txt && \
     echo "llama-swap: $(cat /tmp/llama-swap-version)" >> /versions.txt && \
     echo "backend: ${VARIANT}" >> /versions.txt && \
     if [ "${BACKEND}" = "cuda" ]; then \
       echo "cuda_version: ${CUDA_VERSION}" >> /versions.txt; \
       echo "cuda_architectures: ${CMAKE_CUDA_ARCHITECTURES}" >> /versions.txt; \
-      if [ -n "${IK_CUDA_ARCHITECTURES}" ]; then \
+      if [ -n "${IK_LLAMA_COMMIT_HASH}" ] && [ -n "${IK_CUDA_ARCHITECTURES}" ]; then \
         echo "ik_llama_cuda_architectures: ${IK_CUDA_ARCHITECTURES}" >> /versions.txt; \
       fi; \
     fi && \
