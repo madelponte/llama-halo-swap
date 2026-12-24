@@ -69,10 +69,16 @@ env:
   ARTIFACT_REPO: ghcr.io/${{ github.repository }}-build
   CCACHE_REPO: ghcr.io/${{ github.repository }}-ccache
   INCLUDE_IK_LLAMA: "false"
-  # strix-llama.cpp would download llama-server's prebuilt web UI from
-  # ggml-org's "latest" build, whose file layout can run ahead of the fork's
-  # asset check and fail the build. Ship llama-server without its own UI.
-  LLAMA_CMAKE_ARGS: "-DLLAMA_USE_PREBUILT_UI=OFF"
+  # Fork-specific llama.cpp CMake overrides:
+  # - LLAMA_USE_PREBUILT_UI=OFF: strix-llama.cpp would otherwise fall back to
+  #   ggml-org's "latest" prebuilt UI, whose asset layout can drift ahead of
+  #   the fork's asset check and fail the build.
+  # - GGML_EXL3=ON: enable strix-llama.cpp's EXL3 (ExLlamaV3 trellis) Vulkan
+  #   RADV RDNA 3 / gfx1151 kernels and direct EXL3 directory loading.
+  # - GGML_RPC=ON: match strix-llama.cpp's Vulkan releases for multi-node RPC.
+  # - -march=znver5: tune all host/CPU code (AVX-512F/VBMI/VNNI/BF16, AVX-VNNI)
+  #   for Strix Halo's Zen 5 CPU (requires Ubuntu 26.04's GCC 15+).
+  LLAMA_CMAKE_ARGS: "-DLLAMA_USE_PREBUILT_UI=OFF -DGGML_EXL3=ON -DGGML_RPC=ON -DCMAKE_C_FLAGS=-march=znver5 -DCMAKE_CXX_FLAGS=-march=znver5"
 
 # Every stage runs natively on a runner of the target architecture. Compiling
 # CUDA through QEMU is not practical for builds that already take hours, so the
