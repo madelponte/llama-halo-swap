@@ -30,8 +30,8 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           package: ${{ github.event.repository.name }}
-          delete-tags: "unified-vulkan-20??-??-??,unified-vulkan-rootless-20??-??-??"
-          exclude-tags: "unified-vulkan,unified-vulkan-rootless,unified-vulkan-amd64,unified-vulkan-amd64-rootless"
+          delete-tags: "unified-vulkan-20??-??-??,unified-vulkan-rootless-20??-??-??,unified-halo-20??-??-??,unified-halo-rootless-20??-??-??"
+          exclude-tags: "unified-vulkan,unified-vulkan-rootless,unified-vulkan-amd64,unified-vulkan-amd64-rootless,unified-halo,unified-halo-rootless"
           delete-untagged: true
           older-than: "60 days"
           validate: true

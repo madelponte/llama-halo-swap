@@ -1,0 +1,66 @@
+name: Build Strix Halo Engine Images
+
+on:
+  # Only scheduled runs guarantee that Vulkan was enabled and pushed.
+  # A manual Vulkan run can succeed without publishing anything.
+  workflow_run:
+    workflows: ["Build Strix Halo Unified Vulkan Image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      push_to_ghcr:
+        description: "Publish the tested Halo images to GHCR"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: strix-halo-engines
+
+jobs:
+  halo:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      REPO: ghcr.io/${{ github.repository }}
+      DOCKER_IMAGE_TAG: ghcr.io/${{ github.repository }}:unified-halo
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Pin the Vulkan base, build and verify both images
+        env:
+          STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+        run: |
+          base="${REPO}:unified-vulkan"
+          date_tag=$(date -u +%F)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            date_tag="${STARTED_AT%%T*}"
+            base="${base}-${date_tag}"
+          fi
+          digest=$(docker buildx imagetools inspect "$base" --format '{{.Manifest.Digest}}')
+          echo "Using $base at $digest"
+          BASE_IMAGE="${REPO}@${digest}" bash docker/strix-halo/build-image.sh
+          echo "DATE_TAG=$date_tag" >> "$GITHUB_ENV"
+
+      - name: Publish dated and moving tags
+        if: github.event_name == 'workflow_run' || inputs.push_to_ghcr
+        run: |
+          for tag in "$DOCKER_IMAGE_TAG" "$DOCKER_IMAGE_TAG-rootless"; do
+            docker tag "$tag" "$tag-$DATE_TAG"
+            docker push "$tag-$DATE_TAG"
+            docker push "$tag"
+          done

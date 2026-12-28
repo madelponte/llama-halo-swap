@@ -1,0 +1,23 @@
+# Opt in with LLAMA_SWAP_CONFIG=/etc/llama-swap/halo.example.yaml.
+# See STRIX_HALO_CONTAINER.md for devices, permissions and model preparation.
+healthCheckTimeout: 600
+models:
+  qwen4-gufo:
+    # Pre-install the catalog entry rather than downloading during a request.
+    env:
+      - HOME=/models/.halo/gufo
+      - GUFO_MODELS_DIR=/models/gufo
+    cmd: >
+      /opt/gufo/bin/gufo serve --host 127.0.0.1 --port ${PORT} --no-download llm
+      --model qwen4-35b-a3b-q4 --served-model-name qwen4-gufo
+    checkEndpoint: /ready
+
+  qwen4-loom:
+    # A fetched card serves model.id, not the human-readable model.name.
+    env:
+      - HOME=/models/.halo/loom
+    cmd: >
+      /opt/loom/bin/loom-serve --device=amdgpu
+      --listen=127.0.0.1:${PORT} --model=/models/qwen4-loom/model.json
+    useModelName: loom-fun-Qwen4-35B-A3B-UD-Q4_K_XL-loom
+    checkEndpoint: /ready

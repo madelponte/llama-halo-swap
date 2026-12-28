@@ -1,12 +1,12 @@
 # Strix Halo container
 
-This fork publishes only the amd64 Vulkan unified image:
+This fork builds two amd64 images under `ghcr.io/madelponte/llama-halo-swap`:
 
-```text
-ghcr.io/madelponte/llama-halo-swap:unified-vulkan
-```
+- `unified-vulkan`: the general-purpose Strix Halo image.
+- `unified-halo` (experimental): the same image plus [Gufo and Loom](#gufo-and-loom).
 
-It is based on llama-swap's upstream `unified-vulkan` image, but its
+Both have `-rootless` variants (UID 10001) and `-YYYY-MM-DD` tags.
+The Vulkan image is based on llama-swap's upstream `unified-vulkan`, but its
 `llama-server`, `llama-cli`, `llama-tts`, and `llama-bench` binaries are built
 from the latest `master` commit of
 [`halo-box/strix-llama.cpp`](https://github.com/halo-box/strix-llama.cpp).
@@ -62,6 +62,91 @@ target (unlike ROCm/HIP); the Strix Halo GPU optimizations are provided by the
 fork's Vulkan sources and selected for the GPU/driver at runtime, while
 `-march=znver5` targets Strix Halo's Zen 5 CPU.
 
+## Gufo and Loom
+
+The [Halo Dockerfile](docker/strix-halo/Dockerfile) adds two optional servers,
+not replacements for `llama-server`. [Gufo](https://github.com/gufo-org/gufo)
+ships its own ROCm libraries under `/opt/gufo`. [Loom](https://github.com/ROCm/hrx-system)
+ships a native server and compiler in a Python environment under `/opt/loom`.
+Neither changes the system library path. The image contains no weights and
+starts with the same config as `unified-vulkan`.
+
+Build locally from the published Vulkan image, or set `BASE_IMAGE` to use
+an image you just built:
+
+```bash
+# Omit BASE_IMAGE to use GHCR.
+BASE_IMAGE=llama-swap:unified-vulkan bash docker/strix-halo/build-image.sh
+```
+
+This builds `llama-swap:unified-halo` and `llama-swap:unified-halo-rootless`
+and checks both engines and configs offline. It uses Docker's default builder
+so the rootless build sees the local image. No GPU is needed to build.
+
+### Try Qwen4 on Strix Halo
+
+The [example config](docker/strix-halo/config.example.yaml) lists two models.
+Prepare just the one you want to run, or both to compare. Each needs tens of
+GB of disk. The examples target a 128 GB machine. Gufo supports specific
+weights, not arbitrary GGUFs. Loom needs a model card with executable programs;
+use trusted, pinned packages and keep the whole directory together.
+
+```bash
+image=llama-swap:unified-halo  # or ghcr.io/madelponte/llama-halo-swap:unified-halo
+mkdir -p models/.halo/{gufo,loom}
+
+# qwen4-gufo: download ahead of time, outside the model startup timeout.
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/models:/models" \
+  -e HOME=/models/.halo/gufo -e GUFO_MODELS_DIR=/models/gufo \
+  --entrypoint /opt/gufo/bin/gufo "$image" model install qwen4-35b-a3b-q4
+
+# qwen4-loom: use uvx on the host for the optional Hugging Face downloader.
+uvx --from 'hrx-loom[hf]==0.3.0' loom-fetch \
+  'huggingface:loom-fun/Qwen4-35B-A3B-UD-Q4_K_XL-loom:vision-mtp@da3648458a5fd85b7e354a98f38bb69aec30bc90' \
+  --materialize=copy --output="$PWD/models/qwen4-loom"
+```
+
+Both examples use native AMD compute. In addition to the Vulkan device,
+pass `/dev/kfd` and the numeric groups that own the devices. Adjust the
+render node if necessary. For `-rootless`, ensure UID 10001 can read the
+models and write the cache directories and Gufo catalog on the bind mount.
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 \
+  --device /dev/kfd --device /dev/dri \
+  --group-add "$(stat -c %g /dev/kfd)" \
+  --group-add "$(stat -c %g /dev/dri/renderD128)" \
+  --ulimit memlock=-1:-1 -v "$PWD/models:/models" \
+  -e LLAMA_SWAP_CONFIG=/etc/llama-swap/halo.example.yaml "$image"
+```
+
+Send a request to load the model (substitute `qwen4-loom` for Loom):
+
+```bash
+curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen4-gufo","messages":[{"role":"user","content":"Say hello"}],"max_tokens":64}'
+```
+
+If Gufo reports a missing model, check the mounted `GUFO_MODELS_DIR`; the
+example disables automatic downloads. For a different Loom package, set
+`useModelName` to its `model.json` **model.id**. A successful `/v1/models`
+request to llama-swap lists configured models, not proof they fit in memory.
+
+### Publishing and updates
+
+[Build Strix Halo Engine Images](.github/workflows/strix-halo-engines.yml)
+runs after a successful **scheduled** Vulkan build. It resolves that day's
+Vulkan tag to a digest before building and tests both images before pushing.
+A failed Halo build does not block Vulkan publication. Manual Vulkan runs do
+not trigger it: dispatch the Halo workflow separately to use the current
+`unified-vulkan` tag. Manual runs only publish if `push_to_ghcr` is selected.
+
+To update an engine, change its version and SHA-256 together in the Halo
+Dockerfile. Use Gufo's Linux x86-64 release archive and the `hrx-loom`
+manylinux x86-64 wheel. `/versions.txt` records these pins and the base image.
+Recheck the example packages and launch flags against the new versions.
+
 ## Registry retention
 
 CI publishes to three packages: the image itself, `llama-halo-swap-build`
@@ -75,5 +160,7 @@ would target upstream's `mostlygeek` packages.
 removes images older than 60 days from the published image package and the
 build-artifact package, and deletes every untagged (superseded) compiler cache.
 The current cache tag for each project is kept so the next build stays warm.
-The moving `unified-vulkan`, rootless, and amd64 tags are always preserved. A manual run defaults to dry-run mode so
-its deletion plan can be reviewed first; scheduled runs perform the cleanup.
+The moving `unified-vulkan` and `unified-halo` tags, their rootless variants,
+and the Vulkan amd64 tags are always preserved. A manual run defaults to
+dry-run mode so its deletion plan can be reviewed first; scheduled runs
+perform the cleanup.
