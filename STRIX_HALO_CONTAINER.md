@@ -71,8 +71,8 @@ ships a native server and compiler in a Python environment under `/opt/loom`.
 Neither changes the system library path. The image contains no weights and
 starts with the same config as `unified-vulkan`.
 
-Build locally from the published Vulkan image, or set `BASE_IMAGE` to use
-an image you just built:
+Build locally with Docker, `curl` and `jq`. The script uses the published
+Vulkan image by default, or set `BASE_IMAGE` to use an image you just built:
 
 ```bash
 # Omit BASE_IMAGE to use GHCR.
@@ -100,8 +100,10 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/models:/models" \
   -e HOME=/models/.halo/gufo -e GUFO_MODELS_DIR=/models/gufo \
   --entrypoint /opt/gufo/bin/gufo "$image" model install qwen4-35b-a3b-q4
 
-# qwen4-loom: use uvx on the host for the optional Hugging Face downloader.
-uvx --from 'hrx-loom[hf]==0.3.0' loom-fetch \
+# Match the optional Hugging Face downloader to the installed Loom release.
+loom_version=$(docker run --rm --entrypoint /opt/loom/bin/python "$image" \
+  -c 'from importlib.metadata import version; print(version("hrx-loom"))')
+uvx --from "hrx-loom[hf]==$loom_version" loom-fetch \
   'huggingface:loom-fun/Qwen4-35B-A3B-UD-Q4_K_XL-loom:vision-mtp@da3648458a5fd85b7e354a98f38bb69aec30bc90' \
   --materialize=copy --output="$PWD/models/qwen4-loom"
 ```
@@ -142,10 +144,14 @@ A failed Halo build does not block Vulkan publication. Manual Vulkan runs do
 not trigger it: dispatch the Halo workflow separately to use the current
 `unified-vulkan` tag. Manual runs only publish if `push_to_ghcr` is selected.
 
-To update an engine, change its version and SHA-256 together in the Halo
-Dockerfile. Use Gufo's Linux x86-64 release archive and the `hrx-loom`
-manylinux x86-64 wheel. `/versions.txt` records these pins and the base image.
-Recheck the example packages and launch flags against the new versions.
+On every local or CI build, [build-image.sh](docker/strix-halo/build-image.sh)
+resolves the latest stable Gufo release on GitHub and `hrx-loom` release on
+PyPI **before** Docker checks its layer cache. Both variants use the same
+Linux x86-64 archive and wheel, verified against the SHA-256 digests published
+by GitHub and PyPI. Missing artifacts or mismatched hashes fail the build
+rather than falling back to older releases. Inspect `/versions.txt` for the
+exact versions, digests and Vulkan base. Use a dated image tag to stay on a
+previously tested build.
 
 ## Registry retention
 

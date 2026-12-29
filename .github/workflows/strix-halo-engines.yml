@@ -44,6 +44,7 @@ jobs:
       - name: Pin the Vulkan base, build and verify both images
         env:
           STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           base="${REPO}:unified-vulkan"
           date_tag=$(date -u +%F)
