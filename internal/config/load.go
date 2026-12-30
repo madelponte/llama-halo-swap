@@ -151,6 +151,9 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 	for _, modelId := range modelIds {
 		modelConfig := config.Models[modelId]
 		modelConfig.HealthCheckTimeout = config.HealthCheckTimeout
+		if modelConfig.ConcurrencyLimit < 0 {
+			return Config{}, fmt.Errorf("model %s: invalid concurrencyLimit value %d", modelId, modelConfig.ConcurrencyLimit)
+		}
 		if modelId == ComfyUIModelID {
 			if modelConfig.ConcurrencyLimit < comfyUIConcurrencyLimit {
 				modelConfig.ConcurrencyLimit = comfyUIConcurrencyLimit
@@ -261,6 +264,11 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 	}
 
 	if config.Matrix != nil {
+		declarations := macroConfig.Matrix
+		if !hasTopLevel {
+			declarations = macroConfig.Routing.Router.Settings.Matrix
+		}
+		config.Matrix.Sets.restoreOrder(declarations)
 		if err := ValidateMatrix(config.Matrix, config.Models); err != nil {
 			return Config{}, fmt.Errorf("matrix: %w", err)
 		}
