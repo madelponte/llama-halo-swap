@@ -9,6 +9,7 @@ FROM ${BUILDER_BASE} AS compile
 
 ARG BACKEND=cuda
 ARG WHISPER_FFMPEG=yes
+ARG WHISPER_CMAKE_ARGS=
 ARG WHISPER_COMMIT_HASH=master
 ARG COMPILE_TIMEOUT_MINUTES=
 ARG CCACHE_EXPORT=
@@ -18,6 +19,7 @@ RUN --mount=type=bind,from=ccache-seed,target=/ccache-seed \
     --mount=type=cache,id=whisper-${BACKEND},target=/src/whisper.cpp/build \
     COMPILE_TIMEOUT_MINUTES=${COMPILE_TIMEOUT_MINUTES} CCACHE_EXPORT=${CCACHE_EXPORT} \
     BACKEND=${BACKEND} WHISPER_FFMPEG=${WHISPER_FFMPEG} \
+    WHISPER_CMAKE_ARGS="${WHISPER_CMAKE_ARGS}" \
     bash /build/ccache-build.sh run bash /build/install-whisper.sh "${WHISPER_COMMIT_HASH}"
 
 # The compiler cache, published by build-image.sh --stage for the next run.

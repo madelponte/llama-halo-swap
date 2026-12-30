@@ -57,6 +57,11 @@ if [ "$WHISPER_FFMPEG_ENABLED" -eq 1 ]; then
     CMAKE_FLAGS+=(-DWHISPER_FFMPEG=ON)
 fi
 
+if [ -n "${WHISPER_CMAKE_ARGS:-}" ]; then
+    read -r -a EXTRA_CMAKE_FLAGS <<< "${WHISPER_CMAKE_ARGS}"
+    CMAKE_FLAGS+=("${EXTRA_CMAKE_FLAGS[@]}")
+fi
+
 TARGETS=(whisper-cli whisper-server)
 
 rm -rf build/CMakeCache.txt build/CMakeFiles 2>/dev/null || true

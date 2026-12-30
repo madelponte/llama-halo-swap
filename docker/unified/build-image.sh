@@ -67,6 +67,7 @@ WHISPER_FFMPEG="${WHISPER_FFMPEG:-yes}"
 INCLUDE_IK_LLAMA="${INCLUDE_IK_LLAMA:-true}"
 LLAMA_CMAKE_ARGS="${LLAMA_CMAKE_ARGS:-}"
 SD_CMAKE_ARGS="${SD_CMAKE_ARGS:-}"
+WHISPER_CMAKE_ARGS="${WHISPER_CMAKE_ARGS:-}"
 
 # Platform to build for. Empty means the host's own architecture, which is what
 # a local build wants; CI sets it explicitly and schedules the job on a runner
@@ -161,6 +162,7 @@ for arg in "$@"; do
             echo "  LLAMA_REF            Pin llama.cpp to a commit, tag, or branch"
             echo "                       (default: master of"
             echo "                       https://github.com/mostlygeek/mg-llama.cpp)"
+            echo "  WHISPER_CMAKE_ARGS   Extra cmake flags for whisper.cpp (default: none)"
             echo "  WHISPER_REF          Pin whisper.cpp to a commit, tag, or branch"
             echo "  SD_CMAKE_ARGS        Extra cmake flags for stable-diffusion.cpp (default: none)"
             echo "  SD_REF               Pin stable-diffusion.cpp to a commit, tag, or branch"
@@ -454,6 +456,8 @@ artifact_tag() {
             echo "LLAMA_CMAKE_ARGS=${LLAMA_CMAKE_ARGS}"
         elif [[ "${project}" == "sd" ]]; then
             echo "SD_CMAKE_ARGS=${SD_CMAKE_ARGS}"
+        elif [[ "${project}" == "whisper" ]]; then
+            echo "WHISPER_CMAKE_ARGS=${WHISPER_CMAKE_ARGS}"
         fi
         echo "WHISPER_FFMPEG=${WHISPER_FFMPEG}"
         # Only ik_llama.cpp reads it, so only its tag moves when it changes.
@@ -715,6 +719,7 @@ build_project() {
         --build-arg "COMPILE_TIMEOUT_MINUTES=${COMPILE_TIMEOUT_MINUTES}" \
         --build-arg "BACKEND=${BACKEND}" \
         --build-arg "WHISPER_FFMPEG=${WHISPER_FFMPEG}" \
+        --build-arg "WHISPER_CMAKE_ARGS=${WHISPER_CMAKE_ARGS}" \
         --build-arg "WHISPER_COMMIT_HASH=${WHISPER_HASH}" \
         --build-arg "SD_COMMIT_HASH=${SD_HASH}" \
         --build-arg "SD_CMAKE_ARGS=${SD_CMAKE_ARGS}" \
