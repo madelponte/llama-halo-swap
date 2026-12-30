@@ -28,6 +28,7 @@ RUN nvm install 22
 
 RUN npm install -g pnpm@latest-10
 
+ARG SD_CMAKE_ARGS=
 ARG COMPILE_TIMEOUT_MINUTES=
 ARG CCACHE_EXPORT=
 COPY ccache-build.sh install-sd.sh /build/
@@ -35,6 +36,7 @@ RUN --mount=type=bind,from=ccache-seed,target=/ccache-seed \
     --mount=type=cache,id=ccache-${BACKEND},target=/ccache \
     --mount=type=cache,id=sd-${BACKEND},target=/src/stable-diffusion.cpp/build \
     COMPILE_TIMEOUT_MINUTES=${COMPILE_TIMEOUT_MINUTES} CCACHE_EXPORT=${CCACHE_EXPORT} \
+    SD_CMAKE_ARGS="${SD_CMAKE_ARGS}" \
     BACKEND=${BACKEND} bash /build/ccache-build.sh run bash /build/install-sd.sh "${SD_COMMIT_HASH}"
 
 # The compiler cache, published by build-image.sh --stage for the next run.

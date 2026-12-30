@@ -51,6 +51,11 @@ elif [ "$BACKEND" = "vulkan" ]; then
     )
 fi
 
+if [ -n "${SD_CMAKE_ARGS:-}" ]; then
+    read -r -a EXTRA_CMAKE_FLAGS <<< "${SD_CMAKE_ARGS}"
+    CMAKE_FLAGS+=("${EXTRA_CMAKE_FLAGS[@]}")
+fi
+
 TARGETS=(stable-diffusion sd-cli sd-server)
 
 rm -rf build/CMakeCache.txt build/CMakeFiles 2>/dev/null || true
