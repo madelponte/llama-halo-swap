@@ -18,10 +18,13 @@ RUN for i in 1 2 3 4 5; do apt-get -o Acquire::Retries=5 update --error-on=any &
     && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
     libmp3lame-dev \
     && rm -rf /var/lib/apt/lists/*
+ARG AUDIO_CMAKE_ARGS=
+COPY audio-cpu.cmake /build/
 RUN --mount=type=bind,from=ccache-seed,target=/ccache-seed \
     --mount=type=cache,id=ccache-${BACKEND},target=/ccache \
     --mount=type=cache,id=audio-${BACKEND},target=/src/audio.cpp/build \
     COMPILE_TIMEOUT_MINUTES=${COMPILE_TIMEOUT_MINUTES} CCACHE_EXPORT=${CCACHE_EXPORT} \
+    AUDIO_CMAKE_ARGS="${AUDIO_CMAKE_ARGS}" \
     BACKEND=${BACKEND} bash /build/ccache-build.sh run bash /build/install-audio.sh "${AUDIO_COMMIT_HASH}"
 
 # The compiler cache, published by build-image.sh --stage for the next run.

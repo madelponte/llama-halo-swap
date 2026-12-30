@@ -80,6 +80,8 @@ env:
   LLAMA_CMAKE_ARGS: "-DLLAMA_USE_PREBUILT_UI=OFF -DGGML_EXL3=ON -DGGML_RPC=ON -DCMAKE_C_FLAGS=-march=znver5 -DCMAKE_CXX_FLAGS=-march=znver5"
   SD_CMAKE_ARGS: "-DCMAKE_C_FLAGS=-march=znver5 -DCMAKE_CXX_FLAGS=-march=znver5"
   WHISPER_CMAKE_ARGS: "-DCMAKE_C_FLAGS=-march=znver5 -DCMAKE_CXX_FLAGS=-march=znver5"
+  # The eSpeak packer runs on the builder, so restrict -march to ggml-cpu.
+  AUDIO_CMAKE_ARGS: "-DAUDIO_CPU_ARCH=znver5"
 
 # Every stage runs natively on a runner of the target architecture. Compiling
 # CUDA through QEMU is not practical for builds that already take hours, so the

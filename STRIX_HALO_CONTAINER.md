@@ -45,6 +45,13 @@ bundled GGML Vulkan backends. `SD_CMAKE_ARGS` and `WHISPER_CMAKE_ARGS` apply
 the same `-march=znver5` flags to their C and C++ code. All three projects
 keep `GGML_NATIVE=OFF` to avoid targeting the CI runner's CPU.
 
+For [audio.cpp](https://github.com/0xShug0/audio.cpp), the workflow sets
+`AUDIO_CMAKE_ARGS="-DAUDIO_CPU_ARCH=znver5"`. This applies `-march=znver5`
+only to the static `ggml-cpu` backend. Other C and C++ code uses
+`-mtune=znver5` so the build runner can execute the eSpeak data packer and
+the `audiocpp_server --help` smoke test without Zen 5 instructions.
+`ENGINE_ENABLE_NATIVE_CPU` stays off.
+
 CUDA variants are hard-disabled in `.github/workflows/unified-docker.yml`. The
 legacy workflow in `.github/workflows/containers.yml` is also skipped outside
 the upstream `mostlygeek/llama-swap` repository. This avoids paying to build or
@@ -63,6 +70,7 @@ INCLUDE_IK_LLAMA=false \
 LLAMA_CMAKE_ARGS="-DLLAMA_USE_PREBUILT_UI=OFF -DGGML_EXL3=ON -DGGML_RPC=ON -DCMAKE_C_FLAGS=-march=znver5 -DCMAKE_CXX_FLAGS=-march=znver5" \
 SD_CMAKE_ARGS="-DCMAKE_C_FLAGS=-march=znver5 -DCMAKE_CXX_FLAGS=-march=znver5" \
 WHISPER_CMAKE_ARGS="-DCMAKE_C_FLAGS=-march=znver5 -DCMAKE_CXX_FLAGS=-march=znver5" \
+AUDIO_CMAKE_ARGS="-DAUDIO_CPU_ARCH=znver5" \
   ./docker/unified/build-image.sh --vulkan
 ```
 
@@ -71,6 +79,25 @@ The resulting local image is `llama-swap:unified-vulkan`, built on Ubuntu 26.04
 target (unlike ROCm/HIP); the Strix Halo GPU optimizations are provided by the
 respective Vulkan backends and selected for the GPU/driver at runtime, while
 `-march=znver5` targets Strix Halo's Zen 5 CPU.
+
+## Trying audio.cpp on CPU
+
+The example server configuration uses Vulkan. To try CPU inference while
+the GPU runs another model, pass `--backend cpu --backend-impl optimized_v1`
+to `audiocpp_cli` or `audiocpp_server`. For the server, you can instead set
+these fields in a copy of the [example configuration](docker/unified/audiocpp-server.example.json):
+
+```json
+{
+  "backend": "cpu",
+  "backend_impl": "optimized_v1",
+  "threads": 8
+}
+```
+
+This opt-in CPU implementation selects AVX-512 on Strix Halo. Compare it
+with the default CPU backend at the same thread count for your model;
+not every workload is faster. It does not tune Vulkan inference.
 
 ## Gufo and Loom
 

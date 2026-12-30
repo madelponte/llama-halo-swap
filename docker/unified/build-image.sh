@@ -68,6 +68,7 @@ INCLUDE_IK_LLAMA="${INCLUDE_IK_LLAMA:-true}"
 LLAMA_CMAKE_ARGS="${LLAMA_CMAKE_ARGS:-}"
 SD_CMAKE_ARGS="${SD_CMAKE_ARGS:-}"
 WHISPER_CMAKE_ARGS="${WHISPER_CMAKE_ARGS:-}"
+AUDIO_CMAKE_ARGS="${AUDIO_CMAKE_ARGS:-}"
 
 # Platform to build for. Empty means the host's own architecture, which is what
 # a local build wants; CI sets it explicitly and schedules the job on a runner
@@ -166,6 +167,7 @@ for arg in "$@"; do
             echo "  WHISPER_REF          Pin whisper.cpp to a commit, tag, or branch"
             echo "  SD_CMAKE_ARGS        Extra cmake flags for stable-diffusion.cpp (default: none)"
             echo "  SD_REF               Pin stable-diffusion.cpp to a commit, tag, or branch"
+            echo "  AUDIO_CMAKE_ARGS     Extra cmake flags for audio.cpp (default: none)"
             echo "  AUDIO_REF            Pin audio.cpp to a commit, tag, or branch"
             echo "  IK_LLAMA_REF         Pin ik_llama.cpp to a commit, tag, or branch (when enabled)"
             echo "  INCLUDE_IK_LLAMA     Include ik_llama.cpp when it is enabled upstream (default: true)"
@@ -458,6 +460,9 @@ artifact_tag() {
             echo "SD_CMAKE_ARGS=${SD_CMAKE_ARGS}"
         elif [[ "${project}" == "whisper" ]]; then
             echo "WHISPER_CMAKE_ARGS=${WHISPER_CMAKE_ARGS}"
+        elif [[ "${project}" == "audio" ]]; then
+            cat "${SCRIPT_DIR}/audio-cpu.cmake"
+            echo "AUDIO_CMAKE_ARGS=${AUDIO_CMAKE_ARGS}"
         fi
         echo "WHISPER_FFMPEG=${WHISPER_FFMPEG}"
         # Only ik_llama.cpp reads it, so only its tag moves when it changes.
@@ -724,6 +729,7 @@ build_project() {
         --build-arg "SD_COMMIT_HASH=${SD_HASH}" \
         --build-arg "SD_CMAKE_ARGS=${SD_CMAKE_ARGS}" \
         --build-arg "AUDIO_COMMIT_HASH=${AUDIO_HASH}" \
+        --build-arg "AUDIO_CMAKE_ARGS=${AUDIO_CMAKE_ARGS}" \
         --build-arg "LLAMA_COMMIT_HASH=${LLAMA_HASH}" \
         --build-arg "LLAMA_REPO=${LLAMA_REPO}" \
         --build-arg "LLAMA_CMAKE_ARGS=${LLAMA_CMAKE_ARGS}" \

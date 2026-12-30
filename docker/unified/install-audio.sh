@@ -35,9 +35,8 @@ git -c 'url.https://github.com/.insteadOf=git@github.com:' \
 # GGUF written before embedded specs fails with
 # "model spec not found for family <family>".
 #
-# ENGINE_ENABLE_NATIVE_CPU=OFF builds portable CPU kernels so the image runs on
-# hosts other than the build machine (equivalent to GGML_NATIVE=OFF elsewhere).
-# This also keeps the build fully static: audio.cpp only switches to shared
+# ENGINE_ENABLE_NATIVE_CPU=OFF avoids targeting the build machine (equivalent
+# to GGML_NATIVE=OFF elsewhere). audio.cpp only switches to shared
 # libraries under ENGINE_ENABLE_CPU_ALL_VARIANTS, which would drop a third,
 # ABI-incompatible libggml*.so into the /usr/local/lib shared with whisper.cpp
 # and stable-diffusion.cpp. The check after the build enforces that.
@@ -88,6 +87,11 @@ elif [ "$BACKEND" = "vulkan" ]; then
         -DENGINE_ENABLE_CUDA=OFF
         -DENGINE_ENABLE_VULKAN=ON
     )
+fi
+
+if [ -n "${AUDIO_CMAKE_ARGS:-}" ]; then
+    read -r -a EXTRA_CMAKE_FLAGS <<< "${AUDIO_CMAKE_ARGS}"
+    CMAKE_FLAGS+=(-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=/build/audio-cpu.cmake "${EXTRA_CMAKE_FLAGS[@]}")
 fi
 
 TARGETS=(audiocpp_cli audiocpp_server)
